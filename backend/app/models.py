@@ -1,13 +1,23 @@
 from enum import Enum
+from typing import Annotated
 from typing import Literal
 
 from pydantic import BaseModel
+from pydantic import BeforeValidator
 from pydantic import Field
 from pydantic import model_validator
 
 from app.types import PlaybackAction
 from app.types import PlaylistType
 from app.types import SourceType
+
+
+def _join_tag_values(value: object) -> object:
+    return ", ".join(value) if isinstance(value, list) else value
+
+
+# MPD returns a list for any tag a file carries more than once, such as several genres.
+MpdTag = Annotated[str | None, BeforeValidator(_join_tag_values)]
 
 
 class TokenCreateRequest(BaseModel):
@@ -78,10 +88,10 @@ class SongItem(BaseModel):
 
     id: str = Field(..., description="MPD queue ID")
     file: str = Field(..., description="File path in MPD")
-    title: str | None = Field(None, description="Song title")
-    artist: str | None = Field(None, description="Song artist")
-    album: str | None = Field(None, description="Song album")
-    genre: str | None = Field(None, description="Song genre")
+    title: MpdTag = Field(None, description="Song title")
+    artist: MpdTag = Field(None, description="Song artist")
+    album: MpdTag = Field(None, description="Song album")
+    genre: MpdTag = Field(None, description="Song genre")
     time: str | None = Field(None, description="Song duration")
     pos: str | None = Field(None, description="Position in queue")
     playlist: PlaylistType = Field(..., description="Playlist source: user, fallback, or live")
@@ -169,9 +179,9 @@ class PlaybackControlRequest(BaseModel):
 class NowPlayingMetadata(BaseModel):
     """Metadata for currently playing track."""
 
-    title: str | None = Field(None, description="Track title")
-    artist: str | None = Field(None, description="Track artist")
-    genre: str | None = Field(None, description="Track genre")
+    title: MpdTag = Field(None, description="Track title")
+    artist: MpdTag = Field(None, description="Track artist")
+    genre: MpdTag = Field(None, description="Track genre")
     description: str | None = Field(None, description="Track description")
     reference_url: str | None = Field(None, description="Reference URL for clickable track link")
     direct_url: str | None = Field(None, description="Direct stream URL for this cached song")

@@ -440,6 +440,24 @@ class TestListSongs:
         assert songs[0].file == "song1.mp3"
         assert songs[1].file == "song2.mp3"
 
+    async def test_list_songs_joins_repeated_tags(self, mock_mpd_client):
+        """Test a song tagged with several genres or artists still lists."""
+        mock_mpd_client.get_queue.return_value = [
+            {
+                "id": "1",
+                "file": "song1.mp3",
+                "title": "Song 1",
+                "artist": ["Artist A", "Artist B"],
+                "genre": ["Pop", "Disco", "Soul & Funk"],
+                "pos": "0",
+            },
+        ]
+
+        songs = await queue_service.list_songs(mock_mpd_client)
+
+        assert songs[0].genre == "Pop, Disco, Soul & Funk"
+        assert songs[0].artist == "Artist A, Artist B"
+
 
 class TestClearQueue:
     """Test clear_queue functionality."""
