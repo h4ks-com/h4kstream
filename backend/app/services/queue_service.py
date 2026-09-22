@@ -19,6 +19,7 @@ from app.models import SongAddedEventData
 from app.models import SongItem
 from app.services import cache_service
 from app.services.event_publisher import EventPublisher
+from app.services.ffmpeg import ensure_mp3
 from app.services.ffmpeg import get_duration
 from app.services.mpd_service import MPDClient
 from app.services.redis_service import RedisService
@@ -251,6 +252,10 @@ async def add_song(
                     cache_hit = True
                     temp_path = target_path
                     cache_id = cached_entry.id
+
+        # We hash the original bytes before transcoding, so a repeated upload hits the cache and reuses the MP3.
+        if temp_path and (file or file_path) and not cache_hit:
+            await ensure_mp3(temp_path, settings.MAX_TRANSCODE_DURATION_SECONDS)
 
         # Validation checks (skip for admin uploads)
         if not skip_validation:

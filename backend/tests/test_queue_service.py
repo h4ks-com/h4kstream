@@ -11,7 +11,10 @@ from unittest.mock import patch
 import pytest
 
 from app.models import SongItem
+from app.services import cache_service
 from app.services import queue_service
+from app.services.ffmpeg import get_audio_codec
+from tests.test_ffmpeg import make_audio
 
 
 @pytest.fixture
@@ -110,6 +113,7 @@ class TestAddSong:
 
         with patch("builtins.open", mock_open()), \
              patch("app.services.queue_service.shutil.move"), \
+             patch("app.services.queue_service.ensure_mp3") as mock_ensure_mp3, \
              patch("app.services.cache_service.calculate_md5", return_value="fake_md5_hash"):
             await queue_service.add_song(
                 playlist="user",
@@ -118,6 +122,7 @@ class TestAddSong:
                 skip_validation=True,
             )
 
+            mock_ensure_mp3.assert_awaited_once()
             mock_mpd_client.add_local_song.assert_called_once()
             mock_mpd_client.play.assert_called_once()
 
@@ -151,6 +156,7 @@ class TestAddSong:
         mock_redis_client.is_livestream_active = AsyncMock(return_value=False)
 
         with patch("app.services.queue_service.shutil.move"), \
+             patch("app.services.queue_service.ensure_mp3"), \
              patch("app.services.cache_service.calculate_md5", return_value="abc123"):
             song_id = await queue_service.add_song(
                 playlist="user",
@@ -218,6 +224,7 @@ class TestAddSong:
 
         with patch("app.services.cache_service.calculate_md5", return_value="hit_hash"), \
              patch("app.services.cache_service.lookup_by_hash", return_value=mock_cache_entry), \
+             patch("app.services.queue_service.ensure_mp3") as mock_ensure_mp3, \
              patch("app.services.queue_service.shutil.copy2"):
             await queue_service.add_song(
                 playlist="user",
@@ -231,6 +238,30 @@ class TestAddSong:
 
         # Original file should be unlinked (replaced by cache)
         assert not audio_file.exists()
+        mock_ensure_mp3.assert_not_awaited()
+
+    async def test_add_song_transcodes_wav_and_caches_it_under_the_original_hash(self, mock_mpd_client, tmp_path):
+        """A WAV lands in the music dir as MP3, cached under the hash of the bytes that were uploaded."""
+        wav = tmp_path / "upload.wav"
+        make_audio(wav, "pcm_s16le")
+        original_md5 = await cache_service.calculate_md5(wav)
+        music_dir = tmp_path / "music"
+        music_dir.mkdir()
+
+        with patch("app.services.queue_service.get_music_user_dir", return_value=str(music_dir)), \
+             patch("app.services.cache_service.lookup_by_hash", return_value=None), \
+             patch("app.services.cache_service.create_cache_entry", return_value=MagicMock(id=7)) as mock_create:
+            await queue_service.add_song(
+                playlist="user",
+                mpd_client=mock_mpd_client,
+                db_session=MagicMock(),
+                file_path=wav,
+                skip_validation=True,
+            )
+
+        stored = next(music_dir.iterdir())
+        assert await get_audio_codec(stored) == "mp3"
+        assert mock_create.call_args.args[1:3] == (stored, original_md5)
 
 
 class TestUploadValidation:
@@ -329,6 +360,7 @@ class TestUploadValidation:
 
         with patch("builtins.open", mock_open()), \
              patch("app.services.queue_service.get_duration") as mock_duration, \
+             patch("app.services.queue_service.ensure_mp3"), \
              patch("app.services.queue_service.shutil.move"), \
              patch("app.services.cache_service.calculate_md5", return_value="fake_md5_hash"):
             mock_duration.return_value = 2000  # 33 minutes
@@ -354,6 +386,7 @@ class TestUploadValidation:
 
         with patch("builtins.open", mock_open()), \
              patch("app.services.queue_service.get_duration") as mock_duration, \
+             patch("app.services.queue_service.ensure_mp3"), \
              patch("app.services.queue_service.shutil.move"), \
              patch("app.services.cache_service.calculate_md5", return_value="fake_md5_hash"):
             mock_duration.return_value = 5000  # Very long duration

@@ -95,6 +95,7 @@ class Settings(BaseSettings):
     # Upload limits
     MAX_SONG_DURATION_SECONDS: int = 1800  # 30 minutes for user uploads
     MAX_FILE_SIZE_MB: int = 50  # Maximum file size in MB
+    MAX_TRANSCODE_DURATION_SECONDS: int = 600  # Longest non-MP3 file we transcode, for every caller including admins
     DUPLICATE_CHECK_LIMIT: int = 5  # Number of songs to check for duplicates
 
     # Optional Logto OAuth2 login (leave empty to use email/password login)
